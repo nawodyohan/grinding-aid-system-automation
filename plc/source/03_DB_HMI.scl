@@ -1,0 +1,39 @@
+DATA_BLOCK "HMI"
+TITLE = 'HMI data: set points, operator buttons, process values and alarms'
+{ S7_Optimized_Access := 'TRUE' }
+AUTHOR : 'NawodY'
+FAMILY : GrindAid
+VERSION : 1.0
+NON_RETAIN
+   VAR
+      // operator inputs from the HMI
+      Setpoint01 : Real := 120.0;      // M4 dosing flow set point, L/h
+      Continue_Refill : Bool;          // answer "Yes" to "Tank 02 is empty, fill and continue?"
+      Alarm_Reset : Bool;
+      // limits
+      Tank_High_Pct : Real := 90.0;
+      Tank_Low_Pct : Real := 10.0;
+      Flow_Min_Lph : Real := 5.0;      // below this a running pump counts as "no flow"
+      // process values (for display)
+      Tank01_Level_Pct : Real;
+      Tank02_Level_Pct : Real;
+      Flow_M1_Lph : Real;
+      Flow_M2_M3_Lph : Real;
+      Flow_M4_Lph : Real;
+      M4_Speed_Pct : Real;
+      // messages (same texts as the flowcharts)
+      Msg_System_Stop : Bool;          // "System Stop"
+      Msg_Tank01_Full : Bool;          // "Tank is Full"
+      Msg_Tank01_Empty : Bool;         // "Tank 01 is Empty"
+      Msg_Tank02_Full : Bool;          // "Tank is Full"
+      Msg_Tank02_Empty : Bool;         // "Tank 02 is Empty"
+      Msg_Bowser_Not_Connected : Bool; // "Bowser not connected"
+      Msg_M1_Flow_Fault : Bool;        // "M1 motor or M1 flow sensor not working"
+      Msg_M2_Flow_Fault : Bool;        // "M2 Pump or Flow Sensor Error"
+      Msg_M3_Flow_Fault : Bool;        // "M3 pump or M3 Flow Sensor Error"
+      Msg_M4_Flow_Fault : Bool;        // "M4 motor or M4 flow sensor not working"
+      Ask_Refill_Tank02 : Bool;        // "Tank 02 is Empty. Do you want to fill Tank 02 and continue?"
+   END_VAR
+
+BEGIN
+END_DATA_BLOCK

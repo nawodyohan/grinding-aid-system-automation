@@ -1,0 +1,57 @@
+FUNCTION_BLOCK "FB_Pump"
+TITLE = 'Pump control with permissives, trips and flow proving'
+{ S7_Optimized_Access := 'TRUE' }
+AUTHOR : 'NawodY'
+FAMILY : GrindAid
+VERSION : 1.0
+// One pump (motor contactor) of the grinding aid system.
+// - Starts on a rising edge of Start (push button or auto) only if Permit is TRUE.
+// - Stops on Stop, on any Trip condition, or on a flow fault.
+// - Flow proving: if the pump runs but FlowOK stays FALSE for FlowDelay,
+//   FlowFault latches ("motor or flow sensor not working") until Reset.
+
+   VAR_INPUT
+      Start : Bool;        // start command (edge detected inside)
+      Stop : Bool;         // stop command
+      Permit : Bool;       // all start conditions OK
+      Trip : Bool;         // a stop condition while running
+      FlowOK : Bool;       // flow sensor sees flow
+      FlowDelay : Time := T#5S;  // time allowed to build up flow after start
+      Reset : Bool;        // operator alarm reset
+   END_VAR
+
+   VAR_OUTPUT
+      Run : Bool;          // motor contactor command
+      FlowFault : Bool;    // latched: running but no flow
+   END_VAR
+
+   VAR
+      StartEdge {InstructionName := 'R_TRIG'; LibVersion := '1.0'} : R_TRIG;
+      FlowTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+
+BEGIN
+	#StartEdge(CLK := #Start);
+
+	// start
+	IF #StartEdge.Q AND #Permit AND NOT #FlowFault THEN
+	    #Run := TRUE;
+	END_IF;
+
+	// flow proving
+	#FlowTimer(IN := #Run AND NOT #FlowOK,
+	           PT := #FlowDelay);
+	IF #FlowTimer.Q THEN
+	    #FlowFault := TRUE;
+	END_IF;
+
+	// stop
+	IF #Stop OR #Trip OR #FlowFault THEN
+	    #Run := FALSE;
+	END_IF;
+
+	// alarm reset (only when stopped)
+	IF #Reset AND NOT #Run THEN
+	    #FlowFault := FALSE;
+	END_IF;
+END_FUNCTION_BLOCK

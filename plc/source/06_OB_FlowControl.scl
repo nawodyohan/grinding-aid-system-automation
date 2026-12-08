@@ -1,0 +1,16 @@
+ORGANIZATION_BLOCK "Cyclic interrupt"
+TITLE = 'M4 dosing flow control, every 100 ms'
+{ S7_Optimized_Access := 'TRUE' }
+AUTHOR : 'NawodY'
+FAMILY : GrindAid
+VERSION : 1.0
+// Cyclic interrupt OB (OB30). Keep the cycle time at the default 100 ms,
+// or change CycleTime below to match.
+
+BEGIN
+	"IDB_M4_FlowControl"(Enable := "IDB_M4".Run,
+	                     Setpoint := "HMI".Setpoint01,
+	                     ProcessValue := "HMI".Flow_M4_Lph,
+	                     CycleTime := 0.1);
+	"HMI".M4_Speed_Pct := "IDB_M4_FlowControl".Speed;
+END_ORGANIZATION_BLOCK

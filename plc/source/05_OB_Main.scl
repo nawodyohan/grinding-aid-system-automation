@@ -1,0 +1,121 @@
+ORGANIZATION_BLOCK "Main"
+TITLE = 'Grinding aid system: main program'
+{ S7_Optimized_Access := 'TRUE' }
+AUTHOR : 'NawodY'
+FAMILY : GrindAid
+VERSION : 1.0
+// Follows the three control flowcharts in /flowcharts:
+//   M1      Bowser  -> Tank 01      (unloading)
+//   M2, M3  Tank 01 -> Tank 02      (transfer; M3 runs from Tank 02 onwards)
+//   M4      Tank 02 -> CM1 via VFD  (dosing at Setpoint01)
+// Emergency stop inputs are wired normally closed: TRUE = healthy.
+
+   VAR_TEMP
+      T1_Full : Bool;
+      T1_Empty : Bool;
+      T2_Full : Bool;
+      T2_Empty : Bool;
+      EStop_All_OK : Bool;
+   END_VAR
+
+BEGIN
+	REGION Analog inputs (4-20 mA, raw 0..27648)
+	    "HMI".Tank01_Level_Pct := SCALE_X(MIN := 0.0, VALUE := NORM_X(MIN := 0, VALUE := "AI_Tank01_Level", MAX := 27648), MAX := 100.0);
+	    "HMI".Tank02_Level_Pct := SCALE_X(MIN := 0.0, VALUE := NORM_X(MIN := 0, VALUE := "AI_Tank02_Level", MAX := 27648), MAX := 100.0);
+	    "HMI".Flow_M1_Lph := SCALE_X(MIN := 0.0, VALUE := NORM_X(MIN := 0, VALUE := "AI_Flow_M1", MAX := 27648), MAX := 2000.0);
+	    "HMI".Flow_M2_M3_Lph := SCALE_X(MIN := 0.0, VALUE := NORM_X(MIN := 0, VALUE := "AI_Flow_M2_M3", MAX := 27648), MAX := 2000.0);
+	    "HMI".Flow_M4_Lph := SCALE_X(MIN := 0.0, VALUE := NORM_X(MIN := 0, VALUE := "AI_Flow_M4", MAX := 27648), MAX := 500.0);
+
+	    #T1_Full := "HMI".Tank01_Level_Pct >= "HMI".Tank_High_Pct;
+	    #T1_Empty := "HMI".Tank01_Level_Pct <= "HMI".Tank_Low_Pct;
+	    #T2_Full := "HMI".Tank02_Level_Pct >= "HMI".Tank_High_Pct;
+	    #T2_Empty := "HMI".Tank02_Level_Pct <= "HMI".Tank_Low_Pct;
+	    #EStop_All_OK := "DI_EStop_Main" AND "DI_EStop_M2" AND "DI_EStop_M3";
+	END_REGION
+
+	REGION M1 - bowser to Tank 01
+	    "IDB_M1"(Start := "DI_M1_Start",
+	             Stop := "DI_M1_Stop",
+	             Permit := "DI_EStop_Main" AND NOT #T1_Full AND "DI_Bowser_Connected",
+	             Trip := NOT "DI_EStop_Main" OR #T1_Full OR NOT "DI_Bowser_Connected"
+	                     OR ("IDB_M2".Run AND "IDB_M2".FlowFault),
+	             FlowOK := "HMI".Flow_M1_Lph > "HMI".Flow_Min_Lph,
+	             FlowDelay := T#5S,
+	             Reset := "HMI".Alarm_Reset);
+	    "DQ_M1_Run" := "IDB_M1".Run;
+	END_REGION
+
+	REGION Tank 02 refill question (flowchart: "Tank 02 is Empty, fill and continue?")
+	    IF #T2_Empty AND "IDB_M3".Run THEN
+	        "HMI".Ask_Refill_Tank02 := TRUE;
+	    END_IF;
+	    IF "HMI".Ask_Refill_Tank02 AND "HMI".Continue_Refill THEN
+	        "HMI".Ask_Refill_Tank02 := FALSE;
+	        "DB_Sequence".Refill_Active := TRUE;   // start M2, wait 30 s, then M3 again
+	    END_IF;
+	    "DB_Sequence".Refill_Timer(IN := "DB_Sequence".Refill_Active AND "IDB_M2".Run,
+	                               PT := T#30S);
+	    IF NOT #EStop_All_OK THEN
+	        "DB_Sequence".Refill_Active := FALSE;
+	        "HMI".Ask_Refill_Tank02 := FALSE;
+	    END_IF;
+	    "HMI".Continue_Refill := FALSE;
+	END_REGION
+
+	REGION M2 - Tank 01 to Tank 02
+	    "IDB_M2"(Start := "DI_M2_M3_Start" OR "DB_Sequence".Refill_Active,
+	             Stop := "DI_M2_M3_Stop",
+	             Permit := "DI_EStop_M2" AND "DI_EStop_M3" AND NOT #T1_Empty AND NOT #T2_Full,
+	             Trip := NOT "DI_EStop_M2" OR NOT "DI_EStop_M3" OR #T1_Empty OR #T2_Full
+	                     OR "IDB_M3".FlowFault,
+	             FlowOK := "HMI".Flow_M2_M3_Lph > "HMI".Flow_Min_Lph,
+	             FlowDelay := T#5S,
+	             Reset := "HMI".Alarm_Reset);
+	    "DQ_M2_Run" := "IDB_M2".Run;
+	END_REGION
+
+	REGION M3 - from Tank 02
+	    "IDB_M3"(Start := "DI_M2_M3_Start" OR "DB_Sequence".Refill_Timer.Q,
+	             Stop := "DI_M2_M3_Stop",
+	             Permit := "DI_EStop_M3" AND NOT #T2_Empty,
+	             Trip := NOT "DI_EStop_M3" OR #T2_Empty,
+	             FlowOK := "HMI".Flow_M2_M3_Lph > "HMI".Flow_Min_Lph,
+	             FlowDelay := T#5S,
+	             Reset := "HMI".Alarm_Reset);
+	    "DQ_M3_Run" := "IDB_M3".Run;
+	    IF "IDB_M3".Run THEN
+	        "DB_Sequence".Refill_Active := FALSE;
+	    END_IF;
+	END_REGION
+
+	REGION M4 - dosing Tank 02 to CM1 (VFD)
+	    "IDB_M4"(Start := "DI_M4_Start",
+	             Stop := "DI_M4_Stop",
+	             Permit := "DI_EStop_Main" AND NOT #T2_Empty,
+	             Trip := NOT "DI_EStop_Main" OR #T2_Empty,
+	             FlowOK := "HMI".Flow_M4_Lph > "HMI".Flow_Min_Lph,
+	             FlowDelay := T#8S,
+	             Reset := "HMI".Alarm_Reset);
+	    "DQ_M4_VFD_Run" := "IDB_M4".Run;
+	    // speed reference is calculated in "Cyclic interrupt" (OB30)
+	    "AQ_M4_VFD_Speed" := SCALE_X(MIN := 0, VALUE := NORM_X(MIN := 0.0, VALUE := "HMI".M4_Speed_Pct, MAX := 100.0), MAX := 27648);
+	END_REGION
+
+	REGION HMI messages and indicator lamps
+	    "HMI".Msg_System_Stop := NOT #EStop_All_OK;
+	    "HMI".Msg_Tank01_Full := #T1_Full;
+	    "HMI".Msg_Tank01_Empty := #T1_Empty;
+	    "HMI".Msg_Tank02_Full := #T2_Full;
+	    "HMI".Msg_Tank02_Empty := #T2_Empty;
+	    "HMI".Msg_Bowser_Not_Connected := NOT "DI_Bowser_Connected";
+	    "HMI".Msg_M1_Flow_Fault := "IDB_M1".FlowFault;
+	    "HMI".Msg_M2_Flow_Fault := "IDB_M2".FlowFault;
+	    "HMI".Msg_M3_Flow_Fault := "IDB_M3".FlowFault;
+	    "HMI".Msg_M4_Flow_Fault := "IDB_M4".FlowFault;
+
+	    "DQ_Lamp_Fault" := "IDB_M1".FlowFault OR "IDB_M2".FlowFault OR "IDB_M3".FlowFault
+	                       OR "IDB_M4".FlowFault OR NOT #EStop_All_OK;
+	    "DQ_Lamp_Tank02_Low" := #T2_Empty;
+	    "HMI".Alarm_Reset := FALSE;
+	END_REGION
+END_ORGANIZATION_BLOCK

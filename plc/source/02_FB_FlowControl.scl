@@ -1,0 +1,47 @@
+FUNCTION_BLOCK "FB_FlowControl"
+TITLE = 'PI flow control of dosing pump M4 through the VFD'
+{ S7_Optimized_Access := 'TRUE' }
+AUTHOR : 'NawodY'
+FAMILY : GrindAid
+VERSION : 1.0
+// Keeps the grinding aid flow to the mill at the HMI set point (Setpoint01)
+// by changing the VFD speed of M4. Call it from a cyclic interrupt OB
+// (CycleTime must match the OB cycle, default 100 ms).
+
+   VAR_INPUT
+      Enable : Bool;              // M4 running
+      Setpoint : Real;            // L/h, from HMI (Setpoint01)
+      ProcessValue : Real;        // L/h, measured by the M4 flow sensor
+      Kp : Real := 0.8;           // % speed per L/h of error
+      Ki : Real := 0.2;           // % speed per (L/h * s)
+      CycleTime : Real := 0.1;    // s
+      StartSpeed : Real := 30.0;  // % speed used when the pump starts
+   END_VAR
+
+   VAR_OUTPUT
+      Speed : Real;               // VFD speed reference, 0..100 %
+   END_VAR
+
+   VAR
+      Integral : Real;
+      LastEnable : Bool;
+   END_VAR
+
+   VAR_TEMP
+      Error : Real;
+   END_VAR
+
+BEGIN
+	IF NOT #Enable THEN
+	    #Integral := 0.0;
+	    #Speed := 0.0;
+	ELSE
+	    IF NOT #LastEnable THEN
+	        #Integral := #StartSpeed;   // bumpless start
+	    END_IF;
+	    #Error := #Setpoint - #ProcessValue;
+	    #Integral := LIMIT(MN := 0.0, IN := #Integral + #Ki * #Error * #CycleTime, MX := 100.0);
+	    #Speed := LIMIT(MN := 0.0, IN := #Kp * #Error + #Integral, MX := 100.0);
+	END_IF;
+	#LastEnable := #Enable;
+END_FUNCTION_BLOCK

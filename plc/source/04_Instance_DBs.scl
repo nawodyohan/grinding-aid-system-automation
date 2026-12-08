@@ -1,0 +1,51 @@
+DATA_BLOCK "IDB_M1"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 1.0
+NON_RETAIN
+"FB_Pump"
+BEGIN
+END_DATA_BLOCK
+
+DATA_BLOCK "IDB_M2"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 1.0
+NON_RETAIN
+"FB_Pump"
+BEGIN
+END_DATA_BLOCK
+
+DATA_BLOCK "IDB_M3"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 1.0
+NON_RETAIN
+"FB_Pump"
+BEGIN
+END_DATA_BLOCK
+
+DATA_BLOCK "IDB_M4"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 1.0
+NON_RETAIN
+"FB_Pump"
+BEGIN
+END_DATA_BLOCK
+
+DATA_BLOCK "IDB_M4_FlowControl"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 1.0
+NON_RETAIN
+"FB_FlowControl"
+BEGIN
+END_DATA_BLOCK
+
+DATA_BLOCK "DB_Sequence"
+TITLE = 'Tank 02 refill sequence'
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 1.0
+NON_RETAIN
+   VAR
+      Refill_Active : Bool;
+      Refill_Timer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+END_DATA_BLOCK
