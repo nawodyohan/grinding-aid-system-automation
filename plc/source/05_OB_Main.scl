@@ -38,7 +38,7 @@ BEGIN
 	             Stop := "DI_M1_Stop",
 	             Permit := "DI_EStop_Main" AND NOT #T1_Full AND "DI_Bowser_Connected",
 	             Trip := NOT "DI_EStop_Main" OR #T1_Full OR NOT "DI_Bowser_Connected"
-	                     OR ("IDB_M2".Run AND "IDB_M2".FlowFault),
+	                     OR "IDB_M2".FlowFault,
 	             FlowOK := "HMI".Flow_M1_Lph > "HMI".Flow_Min_Lph,
 	             FlowDelay := T#5S,
 	             Reset := "HMI".Alarm_Reset);
@@ -75,7 +75,8 @@ BEGIN
 	END_REGION
 
 	REGION M3 - from Tank 02
-	    "IDB_M3"(Start := "DI_M2_M3_Start" OR "DB_Sequence".Refill_Timer.Q,
+	    // after the 30 s refill time, M3 restarts as soon as Tank 02 is above the low level
+	    "IDB_M3"(Start := "DI_M2_M3_Start" OR ("DB_Sequence".Refill_Timer.Q AND NOT #T2_Empty),
 	             Stop := "DI_M2_M3_Stop",
 	             Permit := "DI_EStop_M3" AND NOT #T2_Empty,
 	             Trip := NOT "DI_EStop_M3" OR #T2_Empty,
